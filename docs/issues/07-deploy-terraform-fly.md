@@ -24,5 +24,6 @@ A repository people can click and use is worth more than one they have to clone.
 
 ## Hints
 
-The Docker setup has never been built on the machine where Faro was written. Expect to fix small things in the
-`Dockerfile` first: that is part of this issue.
+`docker compose up --build` was verified on a Windows machine on 2026-11-08, but never on a Linux host or in the
+cloud. Expect small differences there (the host ports, how the demo key is set, memory limits on a small VM) and
+fix them as part of this issue.

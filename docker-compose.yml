@@ -1,0 +1,86 @@
+name: faro
+
+# One command: `docker compose up --build`
+#   web      http://localhost:5180   public status page + admin
+#   api      http://localhost:8787   REST API, OpenAPI docs at /docs, Prometheus metrics at /metrics
+#   worker   http://localhost:9100   scheduler + checks + webhook delivery, metrics at /metrics
+#   postgres localhost:5433          (host port 5433 so it never clashes with a local Postgres on 5432)
+#
+# Every host port can be changed with an environment variable if something else is using it.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-faro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-faro}
+      POSTGRES_DB: ${POSTGRES_DB:-faro}
+    ports:
+      - "${FARO_PG_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-faro}:${POSTGRES_PASSWORD:-faro}@postgres:5432/${POSTGRES_DB:-faro}
+      PORT: "8787"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Demo mode: seeds four monitors (one deliberately failing) and 90 days of SYNTHETIC history.
+      FARO_SEED_DEMO: "true"
+      FARO_DEMO_ENDPOINTS: "true"
+      FARO_BOOTSTRAP_API_KEY: ${FARO_BOOTSTRAP_API_KEY:-faro_demo_key_change_me}
+      FARO_SEED_API_BASE: http://api:8787
+      FARO_SEED_WEB_BASE: http://web
+      FARO_SEED_PG_HOST: postgres
+      FARO_SEED_PG_PORT: "5432"
+      FARO_STATUS_TITLE: ${FARO_STATUS_TITLE:-Faro Status}
+      FARO_DEMO_NOTICE: ${FARO_DEMO_NOTICE:-Demo instance. History before the first start is synthetic; every check since then is real.}
+    ports:
+      - "${FARO_API_PORT:-8787}:8787"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    build:
+      context: .
+      target: worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-faro}:${POSTGRES_PASSWORD:-faro}@postgres:5432/${POSTGRES_DB:-faro}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      WORKER_METRICS_PORT: "9100"
+    ports:
+      - "${FARO_WORKER_METRICS_PORT:-9100}:9100"
+
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${FARO_WEB_PORT:-5180}:80"
+
+volumes:
+  pgdata:

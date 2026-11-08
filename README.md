@@ -1,67 +1,148 @@
 # Faro
 
-An open-source uptime monitor with a public status page. HTTP(S) and TCP checks, a Postgres-backed job
-queue, an incident state machine, webhook notifications and live updates over Server-Sent Events.
+An open-source **uptime monitor with public status pages**. HTTP(S) and TCP checks run from a separate worker
+process, a Postgres-backed job queue keeps several workers safe, an incident state machine decides when
+something is really down, and the status page updates live over Server-Sent Events.
 
-> **Status: work in progress.** The core, database layer, worker, API and web app are built and tested.
-> The Docker images, CI workflow and architecture docs are **not written yet**
-> (see "What is missing"). Nothing here has been published or deployed.
+<p>
+  <img src="docs/screenshots/status-page-dark.jpg" alt="The Faro status page in the dark theme: one service down, three operational, 90-day uptime bars and an open incident" width="49%">
+  <img src="docs/screenshots/status-page-light.jpg" alt="The same page in the light theme" width="49%">
+</p>
 
-## What works today
+> **Status.** Core, database layer, worker, API and web app are built, type-checked and tested (168 tests against a
+> real PostgreSQL). **`docker compose up` has not been run yet** (see [Docker](#docker-written-but-not-tested-yet)).
+> The demo's 90-day history is **synthetic** so the page is not empty on first run; every check after the first start is real.
+
+## What it does
 
 - **Monitors**: HTTP(S) (method, expected status range, timeout, optional keyword) and TCP port checks, each with its own interval.
-- **Scheduler and workers**: due checks are claimed with `FOR UPDATE SKIP LOCKED`, with leases, a concurrency limit, timeouts, interval jitter, and one retry before a failure counts. Every attempt is stored.
-- **Incident state machine** (`packages/core`, pure and unit tested): opens after N consecutive failures, resolves after M successes, ignores duplicate or out-of-order results.
+- **Scheduler and workers**: due checks are claimed with `FOR UPDATE SKIP LOCKED` and a lease, with a concurrency limit, timeouts, interval jitter and one retry before a failure counts. Every attempt is stored (latency, status code, error).
+- **Incident state machine** (`packages/core`, pure and unit tested): opens after N consecutive failures, resolves after M successes, ignores duplicate and out-of-order results, and does not flap.
 - **Notifications**: Slack, Discord and generic webhooks through a transactional outbox, with exponential backoff, `Idempotency-Key` headers and at-least-once delivery.
-- **Status page** (React + Vite): per-service state, 90-day uptime bars from daily rollups, latency sparkline, incident history, live updates, light and dark themes, keyboard accessible, mobile layout.
+- **Public status page**: current state per service, 90-day uptime bars from daily rollups, latency sparkline, incident history, live updates, light and dark themes, keyboard and screen-reader support, a phone layout.
 - **Admin**: hashed API keys protect every write endpoint; a small admin UI at `/admin`; OpenAPI docs at `/docs`.
 - **Observability**: pino JSON logs, Prometheus `/metrics` (check-duration histogram, queue lag), `/healthz`.
 
-## Run it (no Docker needed)
+## Quick start (no Docker needed)
 
-Requirements: Node 20.19 or newer.
+Requires Node 20.19 or newer.
 
 ```bash
 npm install
 npm run db:embedded        # a real PostgreSQL from npm on localhost:5433 (leave it running)
 npm test                   # 168 tests, they use that Postgres
-npm run dev                # api :8787, worker :9100 (metrics), web :5180
 ```
 
-To see the demo data, start the API with the demo flags:
+Run everything with demo data (four monitors, one failing on purpose):
 
 ```bash
 FARO_SEED_DEMO=true FARO_DEMO_ENDPOINTS=true FARO_BOOTSTRAP_API_KEY=faro_demo_key_change_me npm run dev
 ```
 
-Then open http://localhost:5180 (status page), http://localhost:5180/admin (sign in with that key) and
-http://localhost:8787/docs (OpenAPI). The 90-day history in demo mode is **synthetic**; every check after
-the first start is real.
+| What | Where |
+| --- | --- |
+| Status page | http://localhost:5180 |
+| Admin (key `faro_demo_key_change_me`) | http://localhost:5180/admin |
+| API and OpenAPI docs | http://localhost:8787/docs |
+| API metrics, worker metrics | http://localhost:8787/metrics, http://localhost:9100/metrics |
 
-Create a real API key with `npm run create-key -- "my laptop"`.
+After about 35 seconds the failing monitor opens an incident (three failed checks, each retried once) and the
+page turns red. Create a real key with `npm run create-key -- "my laptop"`. All settings are in [`.env.example`](.env.example).
 
-With Docker installed you can use `npm run db:up` instead of `db:embedded`.
+With Docker installed you can use `npm run db:up` instead of `npm run db:embedded`.
 
-## Layout
+### Docker (written but not tested yet)
+
+`docker-compose.yml` and the `Dockerfile` were written on a machine whose disk was too full to run Docker, so
+**they have never been executed**. Once you have a few GB free:
+
+```bash
+docker compose up --build      # postgres :5433, api :8787, worker metrics :9100, web :5180
+docker compose down -v         # stop and delete the data
+```
+
+Expect to fix small things in the `Dockerfile` the first time. Host ports can be changed with `FARO_API_PORT`, `FARO_WEB_PORT` and friends.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["Status page and admin"]
+  end
+  subgraph API["apps/api (Fastify + zod)"]
+    STATUS["GET /api/status"]
+    EVENTS["GET /api/events (SSE)"]
+    ADMIN["/api/admin/* (API key)"]
+  end
+  subgraph Worker["apps/worker (run as many as you like)"]
+    SCHED["Scheduler"]
+    RUN["Check runner"]
+    OUT["Webhook delivery"]
+  end
+  PG[("PostgreSQL: queue, results, rollups, incidents, outbox")]
+  TARGETS["Monitored HTTP and TCP services"]
+  HOOKS["Slack, Discord, webhooks"]
+
+  UI -->|fetch| STATUS
+  UI -->|EventSource| EVENTS
+  UI -->|Bearer key| ADMIN
+  STATUS --> PG
+  ADMIN --> PG
+  SCHED -->|enqueue due checks| PG
+  RUN -->|claim with SKIP LOCKED| PG
+  RUN -->|HTTP or TCP| TARGETS
+  RUN -->|"result + incident + outbox + NOTIFY in one transaction"| PG
+  PG -->|LISTEN / NOTIFY| EVENTS
+  OUT -->|claim| PG
+  OUT -->|"POST + Idempotency-Key"| HOOKS
+```
 
 ```
 packages/core    pure domain: state machine, uptime math, backoff, notification formatting, zod schemas
-packages/db      migrations (plain SQL), job queue, outbox, rollups, queries, API keys, demo seed
-apps/api         Fastify + zod + OpenAPI, SSE, metrics
-apps/worker      scheduler, check runners, webhook delivery (a separate process, run as many as you like)
+packages/db      plain-SQL migrations, job queue, outbox, rollups, queries, API keys, demo seed
+apps/api         Fastify, OpenAPI, SSE, metrics
+apps/worker      scheduler, check runners, webhook delivery (a separate process)
 apps/web         React status page and admin
+docs/adr         architecture decision records
+docs/issues      the backlog, written as ready-to-paste GitHub issues
 ```
 
-## Ports
+## Design decisions
 
-The API uses **8787** (8080 is often taken by Apache or XAMPP). Web 5180, Postgres 5433, worker metrics 9100.
+- **The queue is a Postgres table, not Redis.** `SKIP LOCKED` for claiming, leases instead of acknowledgements, fencing for late workers, and the result, incident and notification committed in one transaction. [ADR 0001](docs/adr/0001-postgres-job-queue.md)
+- **Incidents come from a small pure function with hysteresis.** Easy to test, easy to explain. [ADR 0002](docs/adr/0002-incident-state-machine.md)
+- **Live updates: SSE fed by `LISTEN/NOTIFY`.** No second message broker; the page refetches on reconnect because NOTIFY is not durable. [ADR 0003](docs/adr/0003-live-updates-sse-listen-notify.md)
+- **Notifications use a transactional outbox**, delivered at least once with idempotency keys. [ADR 0004](docs/adr/0004-transactional-outbox.md)
+- **Rollups are recomputed, not incremented**, so they are idempotent; raw results are pruned after 30 days.
+- **Uptime is truncated, never rounded up**: 99.996 % must not read as 100 %.
+- **No ORM**: every query is plain SQL in `packages/db`.
 
-## What is missing
+## Tests
 
-- `Dockerfile` for the api, worker and web targets that `docker-compose.yml` refers to (only the `postgres` service works today).
-- `.env.example`, `.github/workflows/ci.yml`, architecture decision records and the `docs/issues/` backlog.
-- A screenshot of the status page; the UI has been type-checked but not yet reviewed in a browser.
-- Not built on purpose: multi-region checks, SMTP alerts, TLS expiry checks, maintenance windows, rate limiting, multi-tenant orgs, deploy recipes, OpenTelemetry, load testing.
+168 tests in 15 files: the pure core with no mocks, and integration tests that create a throwaway database per
+file on a real PostgreSQL (8 workers claiming 40 jobs with no duplicates, lease takeover, retries, webhook
+redelivery with the same idempotency key, SSE streaming, the whole API with authentication). CI runs them with a Postgres service.
+
+## Security notes
+
+Write endpoints need an API key (only its SHA-256 is stored). Monitors may point at private addresses by design,
+so **do not give admin keys to people you do not trust** until the [SSRF guard](docs/issues/10-ssrf-guard.md) exists.
+The demo key is a placeholder; set your own with `FARO_BOOTSTRAP_API_KEY` or `npm run create-key`.
+
+## Roadmap
+
+Built on purpose as open issues, easiest first: [SSRF guard](docs/issues/10-ssrf-guard.md),
+[rate limiting](docs/issues/05-rate-limiting.md), [TLS expiry checks](docs/issues/03-tls-certificate-expiry.md),
+[email alerts](docs/issues/02-email-alerts-smtp.md), [maintenance windows](docs/issues/04-maintenance-windows.md),
+[k6 load test](docs/issues/09-k6-load-test.md), [live demo deploy](docs/issues/07-deploy-terraform-fly.md),
+[OpenTelemetry](docs/issues/08-opentelemetry-tracing.md), [multi-region quorum](docs/issues/01-multi-region-checks-quorum.md),
+[multi-tenant orgs with OAuth](docs/issues/06-multi-tenant-orgs-oauth.md).
+
+## How this was built
+
+The first version was written with an AI assistant (Claude) as a starting point, tests first for the domain
+logic.
 
 ## License
 

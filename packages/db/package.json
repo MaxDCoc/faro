@@ -1,0 +1,25 @@
+{
+  "name": "@faro/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Postgres layer: migrations, the SKIP LOCKED job queue, outbox, rollups, queries.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "migrate": "tsx src/cli/migrate.ts",
+    "create-key": "tsx src/cli/create-key.ts"
+  },
+  "dependencies": {
+    "@faro/core": "*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "faro",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source uptime monitor with public status pages. Postgres-backed job queue, incident state machine, live updates over SSE.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,worker,web -c blue,magenta,green \"npm:dev:api\" \"npm:dev:worker\" \"npm:dev:web\"",
+    "dev:api": "npm run dev -w @faro/api",
+    "dev:worker": "npm run dev -w @faro/worker",
+    "dev:web": "npm run dev -w @faro/web",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:embedded": "node scripts/embedded-postgres.mjs",
+    "migrate": "npm run migrate -w @faro/db",
+    "create-key": "npm run create-key -w @faro/db --",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "concurrently": "^10.0.7",
+    "embedded-postgres": "^17.11.0-beta.19",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

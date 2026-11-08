@@ -16,7 +16,8 @@ const COPY: Record<OverallStatus, { title: string; sub: (page: StatusPageData) =
   },
   partial_outage: {
     title: 'Part of the system is down',
-    sub: (page) => `${downCount(page)} of ${page.monitors.length} services have an open incident.`,
+    sub: (page) =>
+      `${downCount(page)} of ${page.monitors.length} services ${downCount(page) === 1 ? 'has' : 'have'} an open incident.`,
   },
   major_outage: { title: 'Everything is down', sub: () => 'Every monitored service has an open incident.' },
   unknown: { title: 'Waiting for the first checks', sub: () => 'Results appear here within a few seconds.' },

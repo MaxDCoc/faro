@@ -10,7 +10,7 @@ something is really down, and the status page updates live over Server-Sent Even
 </p>
 
 > **Status.** Core, database layer, worker, API and web app are built, type-checked and tested (168 tests against a
-> real PostgreSQL). **`docker compose up` has not been run yet** (see [Docker](#docker-written-but-not-tested-yet)).
+> real PostgreSQL). **`docker compose up --build` was verified on 2026-11-08** (see [Docker](#docker)).
 > The demo's 90-day history is **synthetic** so the page is not empty on first run; every check after the first start is real.
 
 ## What it does
@@ -51,17 +51,23 @@ page turns red. Create a real key with `npm run create-key -- "my laptop"`. All 
 
 With Docker installed you can use `npm run db:up` instead of `npm run db:embedded`.
 
-### Docker (written but not tested yet)
-
-`docker-compose.yml` and the `Dockerfile` were written on a machine whose disk was too full to run Docker, so
-**they have never been executed**. Once you have a few GB free:
+### Docker
 
 ```bash
-docker compose up --build      # postgres :5433, api :8787, worker metrics :9100, web :5180
+docker compose up -d --build   # postgres :5433, api :8787, worker metrics :9100, web :5180
+docker compose down            # stop, keep the data volume
 docker compose down -v         # stop and delete the data
 ```
 
-Expect to fix small things in the `Dockerfile` the first time. Host ports can be changed with `FARO_API_PORT`, `FARO_WEB_PORT` and friends.
+**Verified on 2026-11-08** (Docker 28.5.1 on Windows 11, WSL2 backend). The first build worked without changes:
+
+- The three images build from one `Dockerfile` (api 247 MB, worker 247 MB, web 74 MB) and all four services start; postgres and api report healthy.
+- API: `/healthz` returns `ok` with the database up, `/metrics` exposes `faro_queue_lag_seconds`, `faro_sse_clients` and the request histogram. The worker serves `/healthz` and `/metrics` (`faro_check_duration_seconds`, `faro_checks_total`).
+- Status page at http://localhost:5180 through nginx: the four seeded monitors with 90 days of history; `/admin` and `/docs` work too, and the SSE stream (`/api/events`) delivers `check` events live through the proxy. The browser console is clean.
+- The failing demo monitor opened an incident within about 45 seconds with the cause `HTTP 503 (expected 200-299)`, and the headline turned to "Part of the system is down".
+- Restarting the API does not seed twice (`demo data already present`), and no error-level log line appeared in any container.
+
+Not covered by that check: CI on GitHub, other host operating systems, several worker containers (`--scale worker=3`), and production hardening (TLS, secrets, backups). Host ports can be changed with `FARO_API_PORT`, `FARO_WEB_PORT` and friends.
 
 ## Architecture
 

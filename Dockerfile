@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# NOT YET BUILT. This file was written on a computer whose disk was too full to run Docker, so it has
-# never been executed. Expect to fix small things the first time.
+# Verified on 2026-11-08: `docker compose up -d --build` builds all three targets and the stack runs
+# (see README.md, "Docker", for what was checked).
 #
 # One file, four targets: api, worker, web (docker-compose.yml picks them with `target:`).
 # The Node apps are bundled with esbuild into a single file each, so the runtime images contain only

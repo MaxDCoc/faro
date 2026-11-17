@@ -40,6 +40,8 @@ jobs:
       - run: npm ci
       - name: Typecheck every workspace
         run: npm run typecheck
+      - name: Colour contrast (WCAG AA, both themes)
+        run: npm run check:contrast
       - name: Unit and integration tests (real Postgres)
         run: npm test
       - name: Build api, worker and web

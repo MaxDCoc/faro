@@ -22,6 +22,7 @@
     "migrate": "npm run migrate -w @faro/db",
     "create-key": "npm run create-key -w @faro/db --",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "check:contrast": "node scripts/check-contrast.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "npm run build --workspaces --if-present"

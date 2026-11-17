@@ -157,6 +157,7 @@ export function Admin({ navigate }: { navigate: (to: string) => void }) {
                         <td className="actions">
                           <button type="button" className="btn" onClick={() => run(() => client.checkNow(monitor.id), `Check requested for ${monitor.name}.`)}>
                             Check now
+                            <span className="sr-only"> for {monitor.name}</span>
                           </button>
                           <button
                             type="button"
@@ -164,6 +165,7 @@ export function Admin({ navigate }: { navigate: (to: string) => void }) {
                             onClick={() => run(() => client.setEnabled(monitor.id, !monitor.enabled), monitor.enabled ? `${monitor.name} paused.` : `${monitor.name} resumed.`)}
                           >
                             {monitor.enabled ? 'Pause' : 'Resume'}
+                            <span className="sr-only"> {monitor.name}</span>
                           </button>
                           <button
                             type="button"
@@ -175,6 +177,7 @@ export function Admin({ navigate }: { navigate: (to: string) => void }) {
                             }}
                           >
                             Delete
+                            <span className="sr-only"> {monitor.name}</span>
                           </button>
                         </td>
                       </tr>
@@ -200,9 +203,11 @@ export function Admin({ navigate }: { navigate: (to: string) => void }) {
                     <span className="actions">
                       <button type="button" className="btn" onClick={() => run(() => client.testWebhook(hook.id), `Test message queued for ${hook.name}.`)}>
                         Send test
+                        <span className="sr-only"> to {hook.name}</span>
                       </button>
                       <button type="button" className="btn btn--danger" onClick={() => run(() => client.deleteWebhook(hook.id), `${hook.name} removed.`)}>
                         Remove
+                        <span className="sr-only"> {hook.name}</span>
                       </button>
                     </span>
                   </li>

@@ -778,7 +778,7 @@ select {
   width: 100%;
   min-height: 42px;
   padding: 0.5rem 0.7rem;
-  border: 1px solid color-mix(in srgb, var(--muted) 65%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, var(--line));
   border-radius: var(--r-control);
   background: var(--bg);
   color: var(--ink);

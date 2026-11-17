@@ -7,7 +7,13 @@ on:
 
 jobs:
   test:
+    name: test (node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      # Node 20 is the minimum the code supports; 22 and 24 are what most people run today.
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
     services:
       postgres:
         image: postgres:16
@@ -26,10 +32,10 @@ jobs:
       # The integration tests create (and drop) one throwaway database per test file on this server.
       TEST_DATABASE_ADMIN_URL: postgres://faro:faro@localhost:5433/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - name: Typecheck every workspace

@@ -7,6 +7,10 @@ name: faro
 #   postgres localhost:5433          (host port 5433 so it never clashes with a local Postgres on 5432)
 #
 # Every host port can be changed with an environment variable if something else is using it.
+#
+# Ports are published on 127.0.0.1 only, so a default `docker compose up` is not reachable from your network.
+# To expose the stack (a server, a LAN demo) set FARO_BIND_ADDRESS=0.0.0.0, and first replace the demo API key
+# (FARO_BOOTSTRAP_API_KEY) and the database password (POSTGRES_PASSWORD).
 
 services:
   postgres:
@@ -17,7 +21,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-faro}
       POSTGRES_DB: ${POSTGRES_DB:-faro}
     ports:
-      - "${FARO_PG_PORT:-5433}:5432"
+      - "${FARO_BIND_ADDRESS:-127.0.0.1}:${FARO_PG_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -49,7 +53,7 @@ services:
       FARO_STATUS_TITLE: ${FARO_STATUS_TITLE:-Faro Status}
       FARO_DEMO_NOTICE: ${FARO_DEMO_NOTICE:-Demo instance. History before the first start is synthetic; every check since then is real.}
     ports:
-      - "${FARO_API_PORT:-8787}:8787"
+      - "${FARO_BIND_ADDRESS:-127.0.0.1}:${FARO_API_PORT:-8787}:8787"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/healthz"]
       interval: 5s
@@ -69,7 +73,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       WORKER_METRICS_PORT: "9100"
     ports:
-      - "${FARO_WORKER_METRICS_PORT:-9100}:9100"
+      - "${FARO_BIND_ADDRESS:-127.0.0.1}:${FARO_WORKER_METRICS_PORT:-9100}:9100"
 
   web:
     build:
@@ -80,7 +84,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${FARO_WEB_PORT:-5180}:80"
+      - "${FARO_BIND_ADDRESS:-127.0.0.1}:${FARO_WEB_PORT:-5180}:80"
 
 volumes:
   pgdata:

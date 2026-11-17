@@ -67,7 +67,9 @@ docker compose down -v         # stop and delete the data
 - The failing demo monitor opened an incident within about 45 seconds with the cause `HTTP 503 (expected 200-299)`, and the headline turned to "Part of the system is down".
 - Restarting the API does not seed twice (`demo data already present`), and no error-level log line appeared in any container.
 
-Not covered by that check: CI on GitHub, other host operating systems, several worker containers (`--scale worker=3`), and production hardening (TLS, secrets, backups). Host ports can be changed with `FARO_API_PORT`, `FARO_WEB_PORT` and friends.
+Afterwards the published ports were restricted to `127.0.0.1` by default (`FARO_BIND_ADDRESS`). That change only touches the `ports:` lines and was checked with `docker compose config`, not by running the stack again.
+
+Not covered by that check: other host operating systems, several worker containers (`--scale worker=3`), and production hardening (TLS, secrets, backups). Host ports can be changed with `FARO_API_PORT`, `FARO_WEB_PORT` and friends; `FARO_BIND_ADDRESS=0.0.0.0` exposes the stack on your network, so change the demo API key and the database password first.
 
 ## Architecture
 
@@ -135,6 +137,7 @@ redelivery with the same idempotency key, SSE streaming, the whole API with auth
 Write endpoints need an API key (only its SHA-256 is stored). Monitors may point at private addresses by design,
 so **do not give admin keys to people you do not trust** until the [SSRF guard](docs/issues/10-ssrf-guard.md) exists.
 The demo key is a placeholder; set your own with `FARO_BOOTSTRAP_API_KEY` or `npm run create-key`.
+`docker-compose.yml` publishes every port on `127.0.0.1` only. If you deploy the stack anywhere reachable, replace the demo API key and the database password (`POSTGRES_PASSWORD`) first and put TLS in front of it.
 
 ## Roadmap
 

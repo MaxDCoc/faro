@@ -1,5 +1,7 @@
 # Faro
 
+[![CI](https://github.com/MaxDCoc/faro/actions/workflows/ci.yml/badge.svg)](https://github.com/MaxDCoc/faro/actions/workflows/ci.yml)
+
 An open-source **uptime monitor with public status pages**. HTTP(S) and TCP checks run from a separate worker
 process, a Postgres-backed job queue keeps several workers safe, an incident state machine decides when
 something is really down, and the status page updates live over Server-Sent Events.
@@ -10,7 +12,7 @@ something is really down, and the status page updates live over Server-Sent Even
 </p>
 
 > **Status.** Core, database layer, worker, API and web app are built, type-checked and tested (168 tests against a
-> real PostgreSQL). **`docker compose up --build` was verified on 2026-11-08** (see [Docker](#docker)).
+> real PostgreSQL; CI runs them on Node 20, 22 and 24). **`docker compose up --build` was verified on 2026-11-08** (see [Docker](#docker)).
 > The demo's 90-day history is **synthetic** so the page is not empty on first run; every check after the first start is real.
 
 ## What it does
@@ -19,7 +21,7 @@ something is really down, and the status page updates live over Server-Sent Even
 - **Scheduler and workers**: due checks are claimed with `FOR UPDATE SKIP LOCKED` and a lease, with a concurrency limit, timeouts, interval jitter and one retry before a failure counts. Every attempt is stored (latency, status code, error).
 - **Incident state machine** (`packages/core`, pure and unit tested): opens after N consecutive failures, resolves after M successes, ignores duplicate and out-of-order results, and does not flap.
 - **Notifications**: Slack, Discord and generic webhooks through a transactional outbox, with exponential backoff, `Idempotency-Key` headers and at-least-once delivery.
-- **Public status page**: current state per service, 90-day uptime bars from daily rollups, latency sparkline, incident history, live updates, light and dark themes, keyboard and screen-reader support, a phone layout.
+- **Public status page**: current state per service, 90-day uptime bars from daily rollups, latency sparkline, incident history, live updates, light and dark themes, keyboard access, screen-reader labels, WCAG AA colour contrast (checked by a script in CI), a phone layout.
 - **Admin**: hashed API keys protect every write endpoint; a small admin UI at `/admin`; OpenAPI docs at `/docs`.
 - **Observability**: pino JSON logs, Prometheus `/metrics` (check-duration histogram, queue lag), `/healthz`.
 
@@ -130,7 +132,9 @@ docs/issues      the backlog, written as ready-to-paste GitHub issues
 
 168 tests in 15 files: the pure core with no mocks, and integration tests that create a throwaway database per
 file on a real PostgreSQL (8 workers claiming 40 jobs with no duplicates, lease takeover, retries, webhook
-redelivery with the same idempotency key, SSE streaming, the whole API with authentication). CI runs them with a Postgres service.
+redelivery with the same idempotency key, SSE streaming, the whole API with authentication). CI runs them with a Postgres service on Node 20, 22 and 24, next to the typecheck, the colour-contrast check (`npm run check:contrast`) and the production builds.
+
+Checked by hand on 2026-11-16, not automated: three worker processes sharing one database for about five minutes ran 107 counted checks with no job executed twice, no stuck lease and gaps between checks that match the interval and its jitter. Not tested: a real screen reader, browsers other than Chromium, and several worker containers.
 
 ## Security notes
 
